@@ -56,6 +56,9 @@ ai = [
   "anthropic>=0.18.0",
   "openai>=1.0.0",
 ]
+mcp = [
+  "mcp>=1.2.0",
+]
 experiment = [
   "pulumi>=3.0.0",
   "pulumi-aws>=7.0.0",

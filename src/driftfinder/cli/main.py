@@ -3,6 +3,7 @@ import click
 from driftfinder import __version__
 from driftfinder.cli.commands import (
     init_command,
+    mcp_command,
     remediate_command,
     report_command,
     scan_command,
@@ -27,3 +28,4 @@ cli.add_command(schedule_command, name="schedule")
 cli.add_command(unschedule_command, name="unschedule")
 cli.add_command(report_command, name="report")
 cli.add_command(remediate_command, name="remediate")
+cli.add_command(mcp_command, name="mcp")
