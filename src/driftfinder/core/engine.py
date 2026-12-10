@@ -3,9 +3,10 @@ import time
 from datetime import UTC, datetime
 
 from driftfinder.core.config import DriftFinderConfig
+from driftfinder.inventory.scanner import InventoryScanner
 from driftfinder.mappers.cis_mapper import CISMapper
 from driftfinder.models.enums import DriftType, IaCTool, Severity
-from driftfinder.models.findings import DriftFinding, ScanError, ScanResult
+from driftfinder.models.findings import DriftFinding, ScanError, ScanResult, UnmanagedResource
 from driftfinder.models.nrm import NRM_METADATA_FIELDS, NRMResource
 from driftfinder.parsers.base import BaseParser
 from driftfinder.parsers.cloudformation import CloudFormationParser
@@ -81,6 +82,12 @@ class DriftFinderEngine:
             if resource_findings:
                 resources_with_drift.add(declared.resource_id)
 
+        unmanaged: list[UnmanagedResource] | None = None
+        inventory_errors: list[ScanError] = []
+        inventory = getattr(self.config, "inventory", None)
+        if inventory is not None and inventory.enabled:
+            unmanaged, inventory_errors = self._inventory(declared_resources)
+
         duration = time.monotonic() - start
         logger.info(
             "Scan complete: %d resources, %d findings, %.2fs",
@@ -99,9 +106,20 @@ class DriftFinderEngine:
             compliant=not findings and not scan_errors,
             scan_duration_seconds=round(duration, 3),
             scan_errors=scan_errors,
+            unmanaged=unmanaged,
+            inventory_errors=inventory_errors,
         )
 
     # Internal helpers
+
+    def _inventory(
+        self, declared_resources: list[NRMResource]
+    ) -> tuple[list[UnmanagedResource], list[ScanError]]:
+        logger.info("Listing live resources for the inventory check")
+        scanner = InventoryScanner(
+            self.runtime.session, self.config.aws_region, self.config.inventory
+        )
+        return scanner.find_unmanaged(declared_resources)
 
     def _detect_drift(self, declared: NRMResource, actual: NRMResource) -> list[DriftFinding]:
         """

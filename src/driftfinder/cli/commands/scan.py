@@ -74,6 +74,30 @@ def _print_summary(result) -> None:  # type: ignore[type-arg]
     click.echo("")
 
 
+def _print_inventory(result) -> None:  # type: ignore[no-untyped-def]
+    if result.unmanaged is None:
+        return
+    click.secho(
+        f"  Unmanaged resources: {len(result.unmanaged)}"
+        "  (in AWS but not declared in any configured IaC source)",
+        bold=True,
+    )
+    if result.unmanaged:
+        click.echo(f"  {'TYPE':<20} {'RESOURCE':<40} NAME")
+        click.echo("  " + "-" * 84)
+        for u in result.unmanaged:
+            click.echo(f"  {u.resource_type:<20} {u.resource_id[:38]:<40} {u.resource_name[:30]}")
+    if result.inventory_errors:
+        click.secho(
+            f"  Inventory incomplete: {len(result.inventory_errors)} resource type(s) "
+            "could not be listed:",
+            fg="red",
+        )
+        for e in result.inventory_errors:
+            click.secho(f"    {e.resource_type}: {e.error}", fg="red")
+    click.echo("")
+
+
 @click.command("scan")
 @click.option(
     "--config", "config_path", default=CONFIG_FILE_NAME, show_default=True, help="Config file path."
@@ -108,6 +132,18 @@ def _print_summary(result) -> None:  # type: ignore[type-arg]
 )
 @click.option("--profile", default=None, help="AWS credentials profile.")
 @click.option("--region", default=None, help="AWS region.")
+@click.option(
+    "--inventory",
+    is_flag=True,
+    default=False,
+    help="Also list resources in AWS that no configured IaC source declares.",
+)
+@click.option(
+    "--fail-on-unmanaged",
+    is_flag=True,
+    default=False,
+    help="Exit with code 1 when unmanaged resources are found. Implies --inventory.",
+)
 @click.option("--verbose", is_flag=True, default=False, help="Enable debug logging.")
 def scan_command(
     config_path: str,
@@ -120,12 +156,15 @@ def scan_command(
     mode: str | None,
     profile: str | None,
     region: str | None,
+    inventory: bool,
+    fail_on_unmanaged: bool,
     verbose: bool,
 ) -> None:
     """Run a drift detection scan against live AWS state.
 
-    Exit codes: 0=compliant, 1=drift found at or above --fail-on severity,
-    2=error, including any declared resource that could not be checked.
+    Exit codes: 0=compliant, 1=drift found at or above --fail-on severity
+    (or unmanaged resources found with --fail-on-unmanaged), 2=error,
+    including any declared resource that could not be checked.
     """
     configure_logging(verbose=verbose)
 
@@ -164,6 +203,13 @@ def scan_command(
         overrides["aws_profile"] = profile
     if region:
         overrides["aws_region"] = region
+    if inventory or fail_on_unmanaged:
+        overrides["inventory"] = config.inventory.model_copy(
+            update={
+                "enabled": True,
+                "fail_on_unmanaged": fail_on_unmanaged or config.inventory.fail_on_unmanaged,
+            }
+        )
 
     if overrides:
         try:
@@ -180,6 +226,7 @@ def scan_command(
         sys.exit(2)
 
     _print_summary(result)
+    _print_inventory(result)
 
     base = config.output_path or "drift-report"
     fmt = config.output_format
@@ -200,8 +247,19 @@ def scan_command(
         )
         sys.exit(2)
 
+    fail_unmanaged = config.inventory.enabled and config.inventory.fail_on_unmanaged
+    if fail_unmanaged and result.inventory_errors:
+        click.secho(
+            f"Inventory incomplete: {len(result.inventory_errors)} resource type(s) "
+            "could not be listed.",
+            fg="red",
+            err=True,
+        )
+        sys.exit(2)
+
     if config.mode == ScanMode.REPORT_ONLY:
         sys.exit(0)
 
     has_blocking = any(_exceeds_threshold(f.severity, config.fail_on) for f in result.findings)
-    sys.exit(1 if has_blocking else 0)
+    has_unmanaged = fail_unmanaged and bool(result.unmanaged)
+    sys.exit(1 if has_blocking or has_unmanaged else 0)

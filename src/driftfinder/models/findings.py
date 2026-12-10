@@ -36,6 +36,19 @@ class ScanError(BaseModel):
     error: str
 
 
+class UnmanagedResource(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    resource_type: str
+    resource_id: str
+    resource_name: str
+    region: str
+    details: dict[str, Any] = {}
+
+
+EXTENSION_FIELDS = ("unmanaged", "inventory_errors")
+
+
 class ScanResult(BaseModel):
     """Complete result of one drift detection scan."""
 
@@ -50,6 +63,8 @@ class ScanResult(BaseModel):
     compliant: bool
     scan_duration_seconds: float
     scan_errors: list[ScanError] = []
+    unmanaged: list[UnmanagedResource] | None = None
+    inventory_errors: list[ScanError] = []
 
     @computed_field  # type: ignore[misc]
     @property

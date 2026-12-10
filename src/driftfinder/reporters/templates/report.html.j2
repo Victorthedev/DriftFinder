@@ -256,6 +256,47 @@
     <p>No drift findings. All declared properties match live AWS state.</p>
   </div>
   {% endif %}
+  {% if result.unmanaged is not none %}
+
+  <h2>Unmanaged resources ({{ result.unmanaged | length }})</h2>
+  <p style="margin-bottom: 12px; color: #4a5568;">Resources found in AWS that no configured IaC source declares. They are not drift findings and are not counted above.</p>
+  {% if result.inventory_errors %}
+  <div class="status-banner non-compliant">
+    &#9888; Inventory incomplete: {{ result.inventory_errors | length }} resource type(s) could not be listed.
+    {% for e in result.inventory_errors %}<br>{{ e.resource_type }}: {{ e.error }}{% endfor %}
+  </div>
+  {% endif %}
+  {% if result.unmanaged %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Resource type</th>
+          <th>Resource ID</th>
+          <th>Name</th>
+          <th>Region</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in result.unmanaged %}
+        <tr>
+          <td class="mono">{{ u.resource_type }}</td>
+          <td class="mono">{{ u.resource_id }}</td>
+          <td>{{ u.resource_name }}</td>
+          <td class="mono">{{ u.region }}</td>
+          <td class="mono value-cell">{% for k, v in u.details.items() %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>No unmanaged resources found.</p>
+  </div>
+  {% endif %}
+  {% endif %}
 
 </main>
 
