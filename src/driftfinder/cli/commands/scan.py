@@ -35,8 +35,18 @@ def _print_summary(result) -> None:  # type: ignore[type-arg]
         f" MEDIUM={result.medium_count}"
         f" LOW={result.low_count})"
     )
+    if result.suppressed:
+        click.echo(
+            f"  Suppressed         : {len(result.suppressed)}"
+            "  (matched an ignore rule, not counted above)"
+        )
     click.echo(f"  Duration           : {result.scan_duration_seconds}s")
     click.echo("")
+
+    for warning in result.warnings:
+        click.secho(f"  Warning: {warning}", fg="yellow")
+    if result.warnings:
+        click.echo("")
 
     if result.scan_errors:
         click.secho(
@@ -87,6 +97,11 @@ def _print_inventory(result) -> None:  # type: ignore[no-untyped-def]
         click.echo("  " + "-" * 84)
         for u in result.unmanaged:
             click.echo(f"  {u.resource_type:<20} {u.resource_id[:38]:<40} {u.resource_name[:30]}")
+    if result.suppressed_unmanaged:
+        click.echo(
+            f"  {len(result.suppressed_unmanaged)} unmanaged resource(s) suppressed"
+            " by ignore rules."
+        )
     if result.inventory_errors:
         click.secho(
             f"  Inventory incomplete: {len(result.inventory_errors)} resource type(s) "

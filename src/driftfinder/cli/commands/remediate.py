@@ -7,6 +7,7 @@ import click
 
 from driftfinder.core.config import CONFIG_FILE_NAME, DriftFinderConfig
 from driftfinder.core.engine import DriftFinderEngine
+from driftfinder.core.ignore import apply_ignore_rules
 from driftfinder.models.findings import DriftFinding, ScanResult
 from driftfinder.remediation import (
     ActionStatus,
@@ -81,15 +82,28 @@ def _load_config(
     return config
 
 
+def _print_suppressed(result: ScanResult) -> None:
+    for warning in result.warnings:
+        click.secho(f"  Warning: {warning}", fg="yellow")
+    if result.suppressed:
+        click.echo(
+            f"  {len(result.suppressed)} finding(s) matched an ignore rule and will not be changed."
+        )
+
+
 def _load_findings(
     config: DriftFinderConfig | None, report: str | None
 ) -> tuple[list[DriftFinding], str, bool]:
     if report:
         data = json.loads(Path(report).read_text(encoding="utf-8"))
         result = ScanResult.model_validate(data)
+        if config is not None:
+            result = apply_ignore_rules(result, config.ignore)
+        _print_suppressed(result)
         return list(result.findings), report, bool(result.scan_errors)
     assert config is not None
     result = DriftFinderEngine(config).scan()
+    _print_suppressed(result)
     return list(result.findings), result.state_source, bool(result.scan_errors)
 
 

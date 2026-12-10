@@ -131,3 +131,20 @@ def test_secrets_are_redacted_in_output_and_log(tmp_path, bucket):
 def test_no_config_and_no_report_is_usage_error(tmp_path):
     run = CliRunner().invoke(remediate_command, ["--config", str(tmp_path / "none.yml")])
     assert run.exit_code == 2
+
+
+def test_ignored_finding_is_never_remediated(tmp_path, bucket):
+    config = tmp_path / "missing.yml"
+    config.write_text(
+        "iac_tool: terraform\n"
+        "state_file: terraform.tfstate\n"
+        "ignore:\n"
+        "  - resource_id: bkt\n"
+        "    property: public_access_block_enabled\n"
+        "    reason: Public website bucket\n"
+    )
+    run, log = _invoke(tmp_path, _report(tmp_path, [PAB]), "--apply", "--yes")
+    assert run.exit_code == 0
+    assert "matched an ignore rule" in run.output
+    assert not _pab_set(bucket)
+    assert json.loads(log.read_text())["actions"] == []

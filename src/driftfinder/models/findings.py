@@ -46,7 +46,29 @@ class UnmanagedResource(BaseModel):
     details: dict[str, Any] = {}
 
 
-EXTENSION_FIELDS = ("unmanaged", "inventory_errors")
+class SuppressedFinding(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    finding: DriftFinding
+    rule: str
+    reason: str
+
+
+class SuppressedUnmanaged(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    resource: UnmanagedResource
+    rule: str
+    reason: str
+
+
+EXTENSION_FIELDS = (
+    "unmanaged",
+    "inventory_errors",
+    "suppressed",
+    "suppressed_unmanaged",
+    "warnings",
+)
 
 
 class ScanResult(BaseModel):
@@ -65,6 +87,9 @@ class ScanResult(BaseModel):
     scan_errors: list[ScanError] = []
     unmanaged: list[UnmanagedResource] | None = None
     inventory_errors: list[ScanError] = []
+    suppressed: list[SuppressedFinding] = []
+    suppressed_unmanaged: list[SuppressedUnmanaged] = []
+    warnings: list[str] = []
 
     @computed_field  # type: ignore[misc]
     @property

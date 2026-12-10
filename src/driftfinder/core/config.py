@@ -1,6 +1,7 @@
 import yaml
 from pydantic import BaseModel, field_validator, model_validator
 
+from driftfinder.core.ignore import IgnoreRule
 from driftfinder.models.enums import FailOn, IaCTool, OutputFormat, ScanMode
 from driftfinder.models.nrm import NRM_TYPES
 
@@ -54,6 +55,7 @@ class DriftFinderConfig(BaseModel):
     retry_max_delay: float = 30.0
 
     inventory: InventoryConfig = InventoryConfig()
+    ignore: list[IgnoreRule] = []
 
     @model_validator(mode="after")
     def at_least_one_source(self) -> "DriftFinderConfig":

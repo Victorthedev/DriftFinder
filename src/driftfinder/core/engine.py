@@ -3,6 +3,7 @@ import time
 from datetime import UTC, datetime
 
 from driftfinder.core.config import DriftFinderConfig
+from driftfinder.core.ignore import apply_ignore_rules
 from driftfinder.inventory.scanner import InventoryScanner
 from driftfinder.mappers.cis_mapper import CISMapper
 from driftfinder.models.enums import DriftType, IaCTool, Severity
@@ -96,7 +97,7 @@ class DriftFinderEngine:
             duration,
         )
 
-        return ScanResult(
+        result = ScanResult(
             findings=findings,
             scan_timestamp=datetime.now(tz=UTC),
             iac_tool=self.config.iac_tool.value,
@@ -109,6 +110,7 @@ class DriftFinderEngine:
             unmanaged=unmanaged,
             inventory_errors=inventory_errors,
         )
+        return apply_ignore_rules(result, getattr(self.config, "ignore", None) or [])
 
     # Internal helpers
 

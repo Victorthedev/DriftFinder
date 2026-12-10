@@ -39,6 +39,7 @@
     }
     .status-banner.compliant     { background: #c6f6d5; color: #22543d; border: 1px solid #9ae6b4; }
     .status-banner.non-compliant { background: #fed7d7; color: #742a2a; border: 1px solid #fc8181; }
+    .status-banner.warning       { background: #fefcbf; color: #744210; border: 1px solid #f6e05e; }
 
     .summary-grid {
       display: grid;
@@ -162,6 +163,11 @@
   {% endif %}
   {% endif %}
 
+  {% if result.warnings %}
+  <div class="status-banner warning">
+    {% for w in result.warnings %}&#9888; {{ w }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+  </div>
+  {% endif %}
   <div class="summary-grid">
     <div class="card scanned">
       <div class="label">Resources scanned</div>
@@ -256,6 +262,41 @@
     <p>No drift findings. All declared properties match live AWS state.</p>
   </div>
   {% endif %}
+  {% if result.suppressed %}
+
+  <h2>Suppressed findings ({{ result.suppressed | length }})</h2>
+  <p style="margin-bottom: 12px; color: #4a5568;">Findings that matched an ignore rule. They are not counted above and do not affect the exit code.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Resource type</th>
+          <th>Resource ID</th>
+          <th>Property</th>
+          <th>Declared value</th>
+          <th>Actual value</th>
+          <th>Rule</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in result.suppressed %}
+        <tr>
+          <td><span class="badge badge-{{ s.finding.severity }}">{{ s.finding.severity }}</span></td>
+          <td class="mono">{{ s.finding.resource_type }}</td>
+          <td class="mono">{{ s.finding.resource_id }}</td>
+          <td class="mono property">{{ s.finding.property_path }}</td>
+          <td class="mono value-cell">{{ s.finding.declared_value }}</td>
+          <td class="mono value-cell">{{ s.finding.actual_value }}</td>
+          <td>{{ s.rule }}</td>
+          <td>{{ s.reason }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
   {% if result.unmanaged is not none %}
 
   <h2>Unmanaged resources ({{ result.unmanaged | length }})</h2>
@@ -294,6 +335,31 @@
   {% else %}
   <div class="empty">
     <p>No unmanaged resources found.</p>
+  </div>
+  {% endif %}
+  {% if result.suppressed_unmanaged %}
+  <h2>Suppressed unmanaged resources ({{ result.suppressed_unmanaged | length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Resource type</th>
+          <th>Resource ID</th>
+          <th>Rule</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in result.suppressed_unmanaged %}
+        <tr>
+          <td class="mono">{{ s.resource.resource_type }}</td>
+          <td class="mono">{{ s.resource.resource_id }}</td>
+          <td>{{ s.rule }}</td>
+          <td>{{ s.reason }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
   {% endif %}
