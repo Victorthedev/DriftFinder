@@ -102,6 +102,20 @@ NRMResource: TypeAlias = (
     | NRMKMSKey
 )
 
+NRM_TYPES: dict[str, type] = {
+    cls.__name__: cls
+    for cls in (
+        NRMS3Bucket,
+        NRMSecurityGroup,
+        NRMIAMPolicy,
+        NRMRDSInstance,
+        NRMEBSVolume,
+        NRMCloudTrail,
+        NRMVPC,
+        NRMKMSKey,
+    )
+}
+
 # Metadata fields that are never compared during drift detection
 NRM_METADATA_FIELDS = frozenset(
     {"resource_id", "resource_name", "iac_tool", "region", "account_id"}

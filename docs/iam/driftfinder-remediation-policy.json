@@ -1,0 +1,40 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DriftFinderRemediationReads",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetCallerIdentity",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketLogging",
+        "s3:GetBucketPolicy",
+        "ec2:DescribeSecurityGroups",
+        "rds:DescribeDBInstances",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetTrailStatus",
+        "kms:DescribeKey",
+        "kms:GetKeyRotationStatus",
+        "kms:GetKeyPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DriftFinderRemediationWrites",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutBucketVersioning",
+        "ec2:RevokeSecurityGroupIngress",
+        "rds:ModifyDBInstance",
+        "cloudtrail:StartLogging",
+        "cloudtrail:UpdateTrail",
+        "kms:EnableKeyRotation"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

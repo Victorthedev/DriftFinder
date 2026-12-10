@@ -78,6 +78,10 @@ class AWSRuntimeQuerier:
             NRMKMSKey: KMSQuerier(**querier_args),
         }
 
+    @property
+    def session(self) -> boto3.Session:
+        return self._session
+
     def query(self, declared: NRMResource) -> NRMResource:
         querier = self._queriers.get(type(declared))
         if querier is None:
