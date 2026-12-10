@@ -28,7 +28,23 @@ schedule:
 #     webhook: https://hooks.slack.com/services/xxx/yyy/zzz
 #     on_severity: HIGH
 
-# Phase 2 — AI fix suggestions (not yet implemented)
+# Optional: AI suggestions. Only used with: driftfinder scan --ai
+# The API key must be in OPENAI_API_KEY or ANTHROPIC_API_KEY.
 # ai:
-#   provider: anthropic
-#   # API key must be in ANTHROPIC_API_KEY environment variable
+#   provider: openai       # openai | anthropic
+#   model: null            # null uses the provider default
+#   max_findings: 20
+
+# Optional: inventory check for resources not declared in IaC.
+# See docs/adr/005-inventory-check.md for all settings.
+# inventory:
+#   enabled: false
+#   fail_on_unmanaged: false
+
+# Optional: ignore rules. None are active by default.
+# See docs/adr/006-ignore-rules.md for examples.
+# ignore:
+#   - resource_type: NRMRDSInstance
+#     property: backup_retention_days
+#     reason: Backup retention is set by the DBA team
+#     expires: 2027-03-31
