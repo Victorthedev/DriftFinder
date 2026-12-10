@@ -62,12 +62,27 @@ class SuppressedUnmanaged(BaseModel):
     reason: str
 
 
+class AISuggestion(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    resource_type: str
+    resource_id: str
+    property_path: str
+    risk: str
+    iac_fix: str
+    live_fix: str
+    provider: str
+    model: str
+
+
 EXTENSION_FIELDS = (
     "unmanaged",
     "inventory_errors",
     "suppressed",
     "suppressed_unmanaged",
     "warnings",
+    "ai_suggestions",
+    "ai_status",
 )
 
 
@@ -90,6 +105,8 @@ class ScanResult(BaseModel):
     suppressed: list[SuppressedFinding] = []
     suppressed_unmanaged: list[SuppressedUnmanaged] = []
     warnings: list[str] = []
+    ai_suggestions: list[AISuggestion] = []
+    ai_status: str | None = None
 
     @computed_field  # type: ignore[misc]
     @property

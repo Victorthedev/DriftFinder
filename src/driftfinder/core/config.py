@@ -1,11 +1,20 @@
+from typing import Literal
+
 import yaml
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from driftfinder.core.ignore import IgnoreRule
 from driftfinder.models.enums import FailOn, IaCTool, OutputFormat, ScanMode
 from driftfinder.models.nrm import NRM_TYPES
 
 CONFIG_FILE_NAME = ".driftfinder.yml"
+
+
+class AIConfig(BaseModel):
+    provider: Literal["openai", "anthropic"] = "openai"
+    model: str | None = None
+    max_findings: int = Field(default=20, ge=0)
+    timeout_seconds: float = Field(default=60.0, gt=0)
 
 
 class InventoryConfig(BaseModel):
@@ -56,6 +65,7 @@ class DriftFinderConfig(BaseModel):
 
     inventory: InventoryConfig = InventoryConfig()
     ignore: list[IgnoreRule] = []
+    ai: AIConfig = AIConfig()
 
     @model_validator(mode="after")
     def at_least_one_source(self) -> "DriftFinderConfig":
