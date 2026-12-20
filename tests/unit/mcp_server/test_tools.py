@@ -49,7 +49,7 @@ def env(tmp_path, monkeypatch):
         config = tmp_path / ".driftfinder.yml"
         config.write_text(
             f"iac_tool: terraform\nstate_file: {tmp_path / 'terraform.tfstate'}\n"
-            f"aws_region: {REGION}\n"
+            f"aws_region: {REGION}\nai:\n  model: gpt-test\n"
         )
         yield SimpleNamespace(s3=s3, config=config, reports=tmp_path / "reports")
 

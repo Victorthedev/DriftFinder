@@ -8,11 +8,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 New features for the second study. A normal `driftfinder scan` is unchanged: same findings, severities, CIS mappings, reports and exit codes. Each feature is turned on by a new command, flag or config section.
 
+### Fixed
+- The read-only IAM policy in the README listed `s3:GetBucketEncryption`, which is not an IAM action. It is now `s3:GetEncryptionConfiguration`.
+
 ### Added
 - `driftfinder remediate` puts live AWS back to the declared state for an allowlist of safe fixes. Dry run by default, `--apply` with confirmation (or `--yes`), a rescan of changed resources, a redacted JSON action log and a separate least-privilege IAM policy in `docs/iam/`. Risky changes are listed as manual fixes with a reason.
 - Inventory check (`driftfinder scan --inventory`) that reports resources of the eight supported types that no configured IaC source declares, as unmanaged resources separate from drift findings. AWS defaults are skipped unless configured. `--fail-on-unmanaged` makes them fail the scan.
 - Ignore rules in `.driftfinder.yml` that match by resource type, id, name, property and live value, each with a reason and an optional expiry date. Suppressed findings stay visible in the reports and do not affect exit codes. Remediation never changes a suppressed finding.
 - AI explanations and fix suggestions (`driftfinder scan --ai`) through OpenAI or Anthropic in the `ai` extra, with redaction, a per run cap and a scan that still completes when AI is unavailable.
+- `driftfinder ai-models` lists the chat models an AI key can use, and `driftfinder init` offers them as choices. There is no default model, so the user always picks one. `--ai-base-url` (or `ai.base_url`) works with any OpenAI compatible server, such as a local Ollama, and never sends `OPENAI_API_KEY` to it.
 - MCP server (`driftfinder mcp`) in a new `mcp` extra, with tools to scan, list and explain findings and plan remediation. Applying remediation needs `--allow-remediation` and `confirm: true`.
 - Design notes ADR-004 to ADR-007 in `docs/adr/`.
 

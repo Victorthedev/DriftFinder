@@ -30,9 +30,11 @@ schedule:
 
 # Optional: AI suggestions. Only used with: driftfinder scan --ai
 # The API key must be in OPENAI_API_KEY or ANTHROPIC_API_KEY.
+# There is no default model. Run 'driftfinder ai-models' to see the choices.
 # ai:
 #   provider: openai       # openai | anthropic
-#   model: null            # null uses the provider default
+#   model: <model name>
+#   base_url: http://localhost:11434/v1   # Optional: OpenAI compatible server, e.g. Ollama
 #   max_findings: 20
 
 # Optional: inventory check for resources not declared in IaC.

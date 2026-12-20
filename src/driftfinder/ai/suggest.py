@@ -1,3 +1,4 @@
+import importlib
 import json
 import logging
 import os
@@ -10,29 +11,26 @@ from driftfinder.utils.redact import REDACTED, is_sensitive_key, redact, scrub_a
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODELS = {"openai": "gpt-5-mini", "anthropic": "claude-opus-5-5"}
 API_KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+CUSTOM_SERVER_KEY_ENV = "DRIFTFINDER_AI_API_KEY"
+LOCAL_SERVER_KEY = "not-needed"
 
 _SEVERITY_RANK = {Severity.CRITICAL: 4, Severity.HIGH: 3, Severity.MEDIUM: 2, Severity.LOW: 1}
-_ANTHROPIC_FALLBACK_MODELS = frozenset(
-    {
-        "claude-fable-5-2",
-        "claude-fable-5-1",
-        "claude-opus-5-5",
-        "claude-opus-5",
-        "claude-sonnet-5-5",
-    }
-)
-_ANTHROPIC_EFFORT_PREFIXES = (
-    "claude-fable",
-    "claude-mythos",
-    "claude-opus-5",
-    "claude-opus-4-8",
-    "claude-opus-4-7",
-    "claude-opus-4-6",
-    "claude-sonnet-5",
-    "claude-sonnet-4-6",
-    "claude-haiku-5",
+_OPENAI_NON_CHAT = (
+    "embedding",
+    "tts",
+    "whisper",
+    "dall-e",
+    "image",
+    "audio",
+    "realtime",
+    "moderation",
+    "transcribe",
+    "search",
+    "sora",
+    "davinci",
+    "babbage",
+    "computer-use",
 )
 
 SYSTEM_PROMPT = """You help cloud engineers understand infrastructure drift on AWS.
@@ -69,16 +67,9 @@ class Provider(Protocol):
 class OpenAIProvider:
     name = "openai"
 
-    def __init__(self, model: str, timeout: float) -> None:
-        key = _api_key("openai")
-        try:
-            import openai
-        except ImportError as exc:
-            raise AIUnavailableError(
-                "the openai package is not installed (pip install 'driftfinder[ai]')"
-            ) from exc
+    def __init__(self, model: str, timeout: float, base_url: str | None = None) -> None:
         self.model = model
-        self._client = openai.OpenAI(api_key=key, timeout=timeout, max_retries=1)
+        self._client = _client("openai", timeout, base_url)
 
     def complete(self, system: str, user: str) -> str:
         resp = self._client.chat.completions.create(
@@ -98,32 +89,17 @@ class OpenAIProvider:
 class AnthropicProvider:
     name = "anthropic"
 
-    def __init__(self, model: str, timeout: float) -> None:
-        key = _api_key("anthropic")
-        try:
-            import anthropic
-        except ImportError as exc:
-            raise AIUnavailableError(
-                "the anthropic package is not installed (pip install 'driftfinder[ai]')"
-            ) from exc
+    def __init__(self, model: str, timeout: float, base_url: str | None = None) -> None:
         self.model = model
-        self._client = anthropic.Anthropic(api_key=key, timeout=timeout, max_retries=1)
+        self._client = _client("anthropic", timeout, base_url)
 
     def complete(self, system: str, user: str) -> str:
-        params: dict[str, Any] = {
-            "model": self.model,
-            "max_tokens": 16000,
-            "system": system,
-            "messages": [{"role": "user", "content": user}],
-        }
-        if self.model.startswith(_ANTHROPIC_EFFORT_PREFIXES):
-            params["output_config"] = {"effort": "low"}
-        if self.model in _ANTHROPIC_FALLBACK_MODELS:
-            resp = self._client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"], fallbacks="default", **params
-            )
-        else:
-            resp = self._client.messages.create(**params)
+        resp = self._client.messages.create(
+            model=self.model,
+            max_tokens=16000,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+        )
         if resp.stop_reason == "refusal":
             raise AIUnavailableError("the model declined the request")
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
@@ -138,7 +114,9 @@ _PROVIDERS: dict[str, type[OpenAIProvider] | type[AnthropicProvider]] = {
 }
 
 
-def _api_key(provider: str) -> str:
+def _api_key(provider: str, base_url: str | None) -> str:
+    if base_url:
+        return os.environ.get(CUSTOM_SERVER_KEY_ENV, "").strip() or LOCAL_SERVER_KEY
     env = API_KEY_ENV[provider]
     key = os.environ.get(env, "").strip()
     if not key:
@@ -146,9 +124,48 @@ def _api_key(provider: str) -> str:
     return key
 
 
+def _client(provider: str, timeout: float, base_url: str | None) -> Any:
+    key = _api_key(provider, base_url)
+    try:
+        module = importlib.import_module(provider)
+    except ImportError as exc:
+        raise AIUnavailableError(
+            f"the {provider} package is not installed (pip install 'driftfinder[ai]')"
+        ) from exc
+    factory = module.OpenAI if provider == "openai" else module.Anthropic
+    kwargs: dict[str, Any] = {"api_key": key, "timeout": timeout, "max_retries": 1}
+    if base_url:
+        kwargs["base_url"] = base_url
+    return factory(**kwargs)
+
+
+def no_model_message(provider: str) -> str:
+    return (
+        "no AI model is set. Pass --ai-model or set ai.model in .driftfinder.yml. "
+        f"Run 'driftfinder ai-models --ai-provider {provider}' to see the models you can use"
+    )
+
+
 def build_provider(config: AIConfig) -> Provider:
-    model = config.model or DEFAULT_MODELS[config.provider]
-    return _PROVIDERS[config.provider](model, config.timeout_seconds)
+    if not config.model:
+        raise AIUnavailableError(no_model_message(config.provider))
+    return _PROVIDERS[config.provider](config.model, config.timeout_seconds, config.base_url)
+
+
+def list_models(config: AIConfig) -> list[str]:
+    client = _client(config.provider, config.timeout_seconds, config.base_url)
+    try:
+        models = list(client.models.list())
+    except Exception as exc:
+        raise AIUnavailableError(
+            f"could not list {config.provider} models ({type(exc).__name__})"
+        ) from exc
+    if config.provider == "openai":
+        models.sort(key=lambda m: getattr(m, "created", 0) or 0, reverse=True)
+    ids = [str(m.id) for m in models]
+    if config.provider == "openai" and not config.base_url:
+        ids = [i for i in ids if not any(part in i for part in _OPENAI_NON_CHAT)]
+    return ids
 
 
 def finding_payload(finding: DriftFinding) -> dict[str, Any]:

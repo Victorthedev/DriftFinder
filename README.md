@@ -303,9 +303,13 @@ Remediation needs write permissions. See [Permissions for remediation](#permissi
 
 ```bash
 export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY with --ai-provider anthropic
-driftfinder scan --ai
-driftfinder scan --ai --ai-provider anthropic --ai-model claude-opus-5-5 --ai-max-findings 10
+driftfinder ai-models            # lists the chat models your key can use, uses no tokens
+driftfinder scan --ai --ai-model <model>
+driftfinder scan --ai --ai-provider anthropic --ai-model <model> --ai-max-findings 10
+driftfinder scan --ai --ai-base-url http://localhost:11434/v1 --ai-model llama3
 ```
+
+There is no default model. Choose one with `--ai-model`, in the `ai:` section of `.driftfinder.yml` or when `driftfinder init` asks. `--ai-base-url` points DriftFinder at any OpenAI compatible server, such as Ollama on your own computer, so no drift data leaves the machine. A custom server never receives `OPENAI_API_KEY`. If it needs a key, set `DRIFTFINDER_AI_API_KEY`.
 
 Adds a plain language risk explanation to each finding, with two fixes: the IaC change that would make the code match live (if the live change was intended) and the action that reverts live (if it was not). Only the resource type, property, declared and live values, severity, drift type and CIS controls are sent, after redaction. Resource ids and account ids are never sent. At most `max_findings` findings (default 20) are sent per run. If the extra or the key is missing or the request fails, the scan still completes and reports that AI suggestions were unavailable.
 
@@ -549,7 +553,7 @@ DriftFinder is read-only when scanning. It never modifies infrastructure. The IA
 {
   "Effect": "Allow",
   "Action": [
-    "s3:GetBucketEncryption", "s3:GetBucketPublicAccessBlock",
+    "s3:GetEncryptionConfiguration", "s3:GetBucketPublicAccessBlock",
     "s3:GetBucketVersioning", "s3:GetBucketLogging", "s3:GetBucketPolicy",
     "ec2:DescribeSecurityGroups", "ec2:DescribeVolumes",
     "ec2:DescribeVpcs", "ec2:DescribeFlowLogs", "ec2:DescribeNetworkAcls",
@@ -587,7 +591,7 @@ Running the experiment needs broader permissions. See [Permissions](#permissions
 
 ## What comes next
 
-Planned next: a second study running DriftFinder in scheduled, read-only mode on AWS accounts that teams use day to day, checking each finding against CloudTrail and change records; an inventory check for resources created outside IaC; tests with changes DriftFinder should ignore; scaling tests on larger estates and support for Azure and Google Cloud.
+Planned next: a second study running DriftFinder in scheduled, read-only mode on AWS accounts that teams use day to day, checking each finding against CloudTrail and change records; scaling tests on larger estates and support for Azure and Google Cloud.
 
 ---
 

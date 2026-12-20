@@ -34,7 +34,7 @@ def test_no_ai_flag_makes_no_ai_call(tmp_path, monkeypatch):
 
 
 def test_missing_key_keeps_scan_result_and_exit_code(tmp_path, monkeypatch):
-    run, output, _ = _invoke(tmp_path, monkeypatch, _drift(), "--ai")
+    run, output, _ = _invoke(tmp_path, monkeypatch, _drift(), "--ai", "--ai-model", "gpt-test")
     assert run.exit_code == 1
     assert "AI suggestions unavailable: OPENAI_API_KEY is not set" in run.output
     saved = json.loads(output.with_suffix(".json").read_text())
@@ -60,3 +60,14 @@ def test_ai_suggestions_in_console_json_and_html(tmp_path, monkeypatch):
     html = output.with_suffix(".html").read_text()
     assert "AI suggestions" in html
     assert "live 0" in html
+
+
+def test_missing_model_says_how_to_choose_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    run, output, _ = _invoke(tmp_path, monkeypatch, _drift(), "--ai")
+    assert run.exit_code == 1
+    assert "no AI model is set" in run.output
+    assert "driftfinder ai-models --ai-provider openai" in run.output
+    saved = json.loads(output.with_suffix(".json").read_text())
+    assert saved["ai_status"].startswith("unavailable: no AI model is set")
+    assert saved["critical_count"] == 1

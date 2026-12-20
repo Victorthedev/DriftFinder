@@ -3,7 +3,8 @@ from pathlib import Path
 import click
 import yaml
 
-from driftfinder.core.config import CONFIG_FILE_NAME, DriftFinderConfig
+from driftfinder.ai import AIUnavailableError, list_models
+from driftfinder.core.config import CONFIG_FILE_NAME, AIConfig, DriftFinderConfig
 from driftfinder.models.enums import FailOn, IaCTool, OutputFormat
 
 
@@ -22,7 +23,7 @@ def init_command(config_path: str, force: bool) -> None:
 
     if path.exists() and not force:
         click.secho(
-            f"Config file '{config_path}' already exists. " "Use --force to overwrite.",
+            f"Config file '{config_path}' already exists. Use --force to overwrite.",
             fg="yellow",
         )
         raise SystemExit(0)
@@ -80,6 +81,10 @@ def init_command(config_path: str, force: bool) -> None:
         data["pulumi_stack"] = pulumi_stack
     if aws_profile:
         data["aws_profile"] = aws_profile
+    if click.confirm(
+        "Set up AI suggestions (only used with 'driftfinder scan --ai')?", default=False
+    ):
+        data["ai"] = _ai_settings()
 
     # Validate the config before writing
     try:
@@ -94,3 +99,35 @@ def init_command(config_path: str, force: bool) -> None:
     )
     click.secho(f"\nConfig written to {config_path}", fg="green")
     click.echo("Run 'driftfinder scan' to start detecting drift.")
+
+
+def _ai_settings() -> dict[str, str]:
+    provider = click.prompt(
+        "AI provider", type=click.Choice(["openai", "anthropic"]), default="openai"
+    )
+    base_url = ""
+    if provider == "openai":
+        base_url = click.prompt(
+            "OpenAI compatible server URL, for example http://localhost:11434/v1 for Ollama "
+            "(leave blank for OpenAI itself)",
+            default="",
+            show_default=False,
+        )
+    config = AIConfig(provider=provider, base_url=base_url or None)
+    try:
+        models = list_models(config)[:15]
+    except AIUnavailableError as exc:
+        click.secho(f"Could not list models: {exc}", fg="yellow")
+        models = []
+    for number, name in enumerate(models, start=1):
+        click.echo(f"  {number}. {name}")
+    answer = click.prompt(
+        "Model (number from the list or a model name)" if models else "Model name"
+    )
+    model = answer.strip()
+    if model.isdigit() and 1 <= int(model) <= len(models):
+        model = models[int(model) - 1]
+    settings = {"provider": provider, "model": model}
+    if base_url:
+        settings["base_url"] = base_url
+    return settings

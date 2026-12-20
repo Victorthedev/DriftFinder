@@ -19,20 +19,30 @@ speak the Model Context Protocol (MCP).
   ```yaml
   ai:
     provider: openai        # openai | anthropic
-    model: null             # null uses the provider default
+    model: <model name>     # required, there is no default
+    base_url: null          # optional OpenAI compatible server
     max_findings: 20
     timeout_seconds: 60
   ```
 
-  `--ai-provider`, `--ai-model` and `--ai-max-findings` override it per run.
+  `--ai-provider`, `--ai-model`, `--ai-base-url` and `--ai-max-findings` override
+  it per run.
 - Providers: OpenAI first, Anthropic second, both from the existing `ai` extra.
   Keys are read only from `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
-- Default models: `gpt-5-mini` for OpenAI and `claude-opus-5-5` for Anthropic.
-  The OpenAI call uses Chat Completions with JSON mode. The Anthropic call uses
-  low effort and, for models that support it, server-side refusal fallbacks
-  (`fallbacks: "default"`), so a declined request is retried on a fallback
-  model by the API. A refusal that still ends the request is reported as
-  unavailable.
+- No default model. Model names change and old ones are retired, so a name
+  built into DriftFinder would break one day. The user chooses the model with
+  `--ai-model`, in the config or in `driftfinder init`. Without one, AI is
+  reported as unavailable with a message on how to choose. `driftfinder
+  ai-models` lists the models the key can use, through each provider's model
+  list endpoint, which uses no tokens. For OpenAI it hides models that cannot
+  chat (embedding, image, audio, speech and moderation models). `--ai-model`
+  accepts any name, listed or not.
+- `base_url` points the OpenAI client at any OpenAI compatible server, such as
+  Ollama, so the model can run on the user's own machine and no drift data
+  leaves it. A custom server never receives `OPENAI_API_KEY`. It gets
+  `DRIFTFINDER_AI_API_KEY` if set, else a placeholder key.
+- The OpenAI call uses Chat Completions with JSON mode. The Anthropic call is a
+  plain Messages request. A refusal is reported as unavailable.
 - One request per run carries all selected findings, which uses fewer tokens
   than one request per finding. When there are more findings than
   `max_findings`, the most severe are sent first and the status says the run was
@@ -105,7 +115,7 @@ to change AWS, and give that server credentials with the remediation policy.
 ## Consequences
 
 - AI output is advice. It is clearly labelled and never applied automatically.
-- The default OpenAI model name may need updating as models change. It can be
-  set in the config without a code change.
+- Users must choose a model before `--ai` works. That is one more step, but
+  DriftFinder never points at a retired model.
 - The MCP server runs with the AWS credentials of its environment. Without
   `--allow-remediation` it can only read.

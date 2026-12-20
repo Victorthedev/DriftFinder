@@ -197,7 +197,16 @@ def _print_ai(result) -> None:  # type: ignore[no-untyped-def]
     default=None,
     help="AI provider. Default from config, else openai.",
 )
-@click.option("--ai-model", default=None, help="AI model name. Default depends on the provider.")
+@click.option(
+    "--ai-model",
+    default=None,
+    help="AI model name. Needed with --ai unless set in config. See 'driftfinder ai-models'.",
+)
+@click.option(
+    "--ai-base-url",
+    default=None,
+    help="URL of an OpenAI compatible server, for example http://localhost:11434/v1 for Ollama.",
+)
 @click.option(
     "--ai-max-findings",
     type=click.IntRange(min=0),
@@ -221,6 +230,7 @@ def scan_command(
     ai: bool,
     ai_provider: str | None,
     ai_model: str | None,
+    ai_base_url: str | None,
     ai_max_findings: int | None,
     verbose: bool,
 ) -> None:
@@ -280,6 +290,8 @@ def scan_command(
         ai_updates["provider"] = ai_provider
     if ai_model:
         ai_updates["model"] = ai_model
+    if ai_base_url:
+        ai_updates["base_url"] = ai_base_url
     if ai_max_findings is not None:
         ai_updates["max_findings"] = ai_max_findings
     if ai_updates:

@@ -13,6 +13,7 @@ CONFIG_FILE_NAME = ".driftfinder.yml"
 class AIConfig(BaseModel):
     provider: Literal["openai", "anthropic"] = "openai"
     model: str | None = None
+    base_url: str | None = None
     max_findings: int = Field(default=20, ge=0)
     timeout_seconds: float = Field(default=60.0, gt=0)
 

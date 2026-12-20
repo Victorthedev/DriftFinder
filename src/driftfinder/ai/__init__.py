@@ -1,17 +1,19 @@
 from driftfinder.ai.suggest import (
-    DEFAULT_MODELS,
     AIUnavailableError,
     build_provider,
     enrich_result,
     finding_payload,
+    list_models,
+    no_model_message,
     suggest,
 )
 
 __all__ = [
     "AIUnavailableError",
-    "DEFAULT_MODELS",
     "build_provider",
     "enrich_result",
     "finding_payload",
+    "list_models",
+    "no_model_message",
     "suggest",
 ]

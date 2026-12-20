@@ -139,7 +139,7 @@ def test_fenced_json_reply_is_accepted():
     "provider,env", [("openai", "OPENAI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")]
 )
 def test_missing_key_is_unavailable(provider, env):
-    suggestions, status = suggest([SSH], AIConfig(provider=provider))
+    suggestions, status = suggest([SSH], AIConfig(provider=provider, model="m"))
     assert suggestions == []
     assert status == f"unavailable: {env} is not set"
 
@@ -150,7 +150,7 @@ def test_missing_key_is_unavailable(provider, env):
 def test_missing_extra_is_unavailable(monkeypatch, provider, env):
     monkeypatch.setenv(env, "test-key")
     monkeypatch.setitem(sys.modules, provider, None)
-    _, status = suggest([SSH], AIConfig(provider=provider))
+    _, status = suggest([SSH], AIConfig(provider=provider, model="m"))
     assert "not installed" in status
 
 
@@ -173,13 +173,13 @@ def test_openai_provider_uses_env_key_and_json_mode(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real-key-123456")
     monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
     FakeOpenAI.instances.clear()
-    suggestions, status = suggest([SSH], AIConfig())
+    suggestions, status = suggest([SSH], AIConfig(model="gpt-test"))
     assert len(suggestions) == 1
-    assert "openai gpt-5-mini" in status
+    assert "openai gpt-test" in status
     client = FakeOpenAI.instances[0]
     assert client.kwargs["api_key"] == "sk-test-not-real-key-123456"
     request = client.requests[0]
-    assert request["model"] == "gpt-5-mini"
+    assert request["model"] == "gpt-test"
     assert request["response_format"] == {"type": "json_object"}
     assert "sk-test" not in json.dumps(request["messages"])
 
@@ -216,28 +216,19 @@ def fake_anthropic(monkeypatch):
     return FakeAnthropic
 
 
-def test_anthropic_default_model_uses_fallbacks_and_low_effort(fake_anthropic):
-    suggestions, status = suggest([SSH], AIConfig(provider="anthropic"))
+def test_anthropic_uses_the_chosen_model_with_a_plain_request(fake_anthropic):
+    suggestions, status = suggest([SSH], AIConfig(provider="anthropic", model="claude-test"))
     assert len(suggestions) == 1
-    assert "anthropic claude-opus-5-5" in status
-    kind, request = fake_anthropic.instances[0].calls[0]
-    assert kind == "beta"
-    assert request["model"] == "claude-opus-5-5"
-    assert request["fallbacks"] == "default"
-    assert request["betas"] == ["server-side-fallback-2026-07-01"]
-    assert request["output_config"] == {"effort": "low"}
-
-
-def test_anthropic_older_model_uses_plain_request(fake_anthropic):
-    suggest([SSH], AIConfig(provider="anthropic", model="claude-haiku-4-5"))
+    assert "anthropic claude-test" in status
     kind, request = fake_anthropic.instances[0].calls[0]
     assert kind == "messages"
-    assert "output_config" not in request
+    assert request["model"] == "claude-test"
     assert "fallbacks" not in request
+    assert "output_config" not in request
 
 
 def test_anthropic_refusal_is_unavailable(fake_anthropic):
-    provider = AnthropicProvider("claude-opus-5-5", 10)
+    provider = AnthropicProvider("claude-test", 10)
     provider._client.stop_reason = "refusal"
     suggestions, status = suggest([SSH], AIConfig(provider="anthropic"), provider)
     assert suggestions == []
@@ -257,4 +248,4 @@ def test_provider_classes_need_a_key():
     from driftfinder.ai.suggest import AIUnavailableError
 
     with pytest.raises(AIUnavailableError):
-        OpenAIProvider("gpt-5-mini", 10)
+        OpenAIProvider("gpt-test", 10)

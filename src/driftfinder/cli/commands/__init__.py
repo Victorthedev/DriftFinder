@@ -1,3 +1,4 @@
+from driftfinder.cli.commands.ai_models import ai_models_command
 from driftfinder.cli.commands.init import init_command
 from driftfinder.cli.commands.mcp import mcp_command
 from driftfinder.cli.commands.remediate import remediate_command
@@ -7,6 +8,7 @@ from driftfinder.cli.commands.schedule import schedule_command
 from driftfinder.cli.commands.unschedule import unschedule_command
 
 __all__ = [
+    "ai_models_command",
     "init_command",
     "mcp_command",
     "remediate_command",
