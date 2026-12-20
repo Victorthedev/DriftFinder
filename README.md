@@ -241,6 +241,92 @@ driftfinder scan --config .driftfinder.yml --output results/my-scan --format jso
 | `1` | Findings detected at or above the `fail_on` severity |
 | `2` | Scan error (missing config, AWS auth failure, inaccessible state file), or an incomplete scan: one or more declared resources could not be checked, for example because of a permissions error or a failed AWS API call. The affected resources are listed in the output and in `scan_errors` in the report, and the scan is never reported as compliant. This applies in report-only mode too. |
 
+With `--fail-on-unmanaged`, unmanaged resources also give code `1`, and an inventory that could not list every resource type gives code `2`. Suppressed findings never affect the exit code.
+
+### Optional features
+
+None of these change a normal `driftfinder scan`. Each one is turned on by a flag, a command or a config section. The design notes in [`docs/adr/`](docs/adr/) explain every decision.
+
+| Feature | How to use it | Design note |
+|---|---|---|
+| Ignore rules | `ignore:` list in `.driftfinder.yml` | [ADR-006](docs/adr/006-ignore-rules.md) |
+| Inventory check | `driftfinder scan --inventory` | [ADR-005](docs/adr/005-inventory-check.md) |
+| Remediation | `driftfinder remediate` | [ADR-004](docs/adr/004-remediation.md) |
+| AI suggestions | `driftfinder scan --ai` | [ADR-007](docs/adr/007-ai-suggestions-and-mcp.md) |
+| MCP server | `driftfinder mcp` | [ADR-007](docs/adr/007-ai-suggestions-and-mcp.md) |
+
+Optional extras: `pip install -e '.[ai]'` for AI suggestions (OpenAI and Anthropic) and `pip install -e '.[mcp]'` for the MCP server.
+
+#### Ignore rules
+
+Mark known changes that DriftFinder should not flag. Every rule needs a `reason` and may `expire`. Rules match by `resource_type`, `resource_id`, `resource_name` and `property` (all glob patterns) and optionally the live `value`:
+
+```yaml
+ignore:
+  - resource_type: NRMRDSInstance
+    property: backup_retention_days
+    reason: Backup retention is set by the DBA team outside Terraform
+    expires: 2027-03-31
+```
+
+Matching findings move to a suppressed list with the rule and reason in the JSON and HTML reports, and the console shows a count. They do not count toward the exit code. An expired rule stops applying and the scan prints a warning. No rules are active by default.
+
+#### Inventory check
+
+```bash
+driftfinder scan --inventory
+driftfinder scan --fail-on-unmanaged
+```
+
+Lists resources of the eight supported types that exist in the account and region but are not declared in the configured IaC source, for example resources created in the console. They are reported as unmanaged resources, separate from drift findings. Default VPCs, default security groups, AWS managed KMS keys, AWS managed IAM policies and service linked roles are skipped unless the `inventory:` config section includes them (see ADR-005).
+
+#### Remediation
+
+```bash
+driftfinder remediate                          # dry run: scan, then print the plan
+driftfinder remediate --report drift-report.json --region eu-west-1
+driftfinder remediate --apply                  # asks for confirmation
+driftfinder remediate --apply --yes            # no prompt, for automation
+```
+
+Puts live AWS back to what the IaC declares, for an allowlist of safe fixes only (S3 Block Public Access, default encryption and versioning, open SSH, RDP and all traffic ingress rules, RDS deletion protection, CloudTrail logging and log file validation, KMS key rotation). Fixes are only made in the secure direction. Everything else, including all IAM policy changes and anything that reboots or replaces a resource, is listed as "manual fix needed" with a reason. After `--apply` the changed resources are rescanned. Every run writes a JSON action log (`--log`, default `remediation-<timestamp>.json`) with secrets redacted. Suppressed findings are never changed.
+
+| Code | Meaning |
+|---|---|
+| `0` | Nothing to remediate, or every change was applied and is clean after the rescan |
+| `1` | A dry run planned changes, a manual fix is needed or the confirmation was declined |
+| `2` | Error, a failed change, a resource still drifted after the rescan or an incomplete scan |
+
+Remediation needs write permissions. See [Permissions for remediation](#permissions-for-remediation).
+
+#### AI suggestions
+
+```bash
+export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY with --ai-provider anthropic
+driftfinder ai-models            # lists the chat models your key can use, uses no tokens
+driftfinder scan --ai --ai-model <model>
+driftfinder scan --ai --ai-provider anthropic --ai-model <model> --ai-max-findings 10
+driftfinder scan --ai --ai-base-url http://localhost:11434/v1 --ai-model llama3
+```
+
+There is no default model. Choose one with `--ai-model`, in the `ai:` section of `.driftfinder.yml` or when `driftfinder init` asks. `--ai-base-url` points DriftFinder at any OpenAI compatible server, such as Ollama on your own computer, so no drift data leaves the machine. A custom server never receives `OPENAI_API_KEY`. If it needs a key, set `DRIFTFINDER_AI_API_KEY`.
+
+Adds a plain language risk explanation to each finding, with two fixes: the IaC change that would make the code match live (if the live change was intended) and the action that reverts live (if it was not). Only the resource type, property, declared and live values, severity, drift type and CIS controls are sent, after redaction. Resource ids and account ids are never sent. At most `max_findings` findings (default 20) are sent per run. If the extra or the key is missing or the request fails, the scan still completes and reports that AI suggestions were unavailable.
+
+#### MCP server
+
+```bash
+driftfinder mcp --config .driftfinder.yml --reports-dir drift-reports
+```
+
+Starts an MCP server on stdio with the tools `run_scan`, `list_findings`, `explain_finding` and `remediation_plan`. `apply_remediation` is only available when the server is started with `--allow-remediation`, and every call must pass `confirm: true`. To add it to Claude Code:
+
+```bash
+claude mcp add driftfinder -- driftfinder mcp --config /path/to/.driftfinder.yml
+```
+
+ADR-007 has a Claude Desktop config snippet.
+
 ---
 
 ## Sample output
@@ -413,8 +499,12 @@ Scan time depends on the computer and network as well as on DriftFinder.
 ```
 driftfinder/
 ├── src/driftfinder/
-│   ├── cli/                  # CLI commands: init, scan, schedule, report
-│   ├── core/                 # Scan engine and config model
+│   ├── cli/                  # CLI commands: init, scan, schedule, report, remediate, mcp
+│   ├── core/                 # Scan engine, config model and ignore rules
+│   ├── inventory/            # Inventory check for unmanaged resources
+│   ├── remediation/          # Remediation planner and executor
+│   ├── ai/                   # Optional AI suggestions (OpenAI, Anthropic)
+│   ├── mcp_server/           # Optional MCP server and its tools
 │   ├── models/               # NRM dataclasses, DriftFinding and ScanResult
 │   ├── parsers/              # Terraform, CloudFormation and Pulumi parsers
 │   ├── runtime/aws/          # Live AWS queries via Boto3 (one file per resource type)
@@ -463,7 +553,7 @@ DriftFinder is read-only when scanning. It never modifies infrastructure. The IA
 {
   "Effect": "Allow",
   "Action": [
-    "s3:GetBucketEncryption", "s3:GetBucketPublicAccessBlock",
+    "s3:GetEncryptionConfiguration", "s3:GetBucketPublicAccessBlock",
     "s3:GetBucketVersioning", "s3:GetBucketLogging", "s3:GetBucketPolicy",
     "ec2:DescribeSecurityGroups", "ec2:DescribeVolumes",
     "ec2:DescribeVpcs", "ec2:DescribeFlowLogs", "ec2:DescribeNetworkAcls",
@@ -477,13 +567,31 @@ DriftFinder is read-only when scanning. It never modifies infrastructure. The IA
 }
 ```
 
+With `--inventory`, the scan also needs these list permissions:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": [
+    "s3:ListAllMyBuckets", "s3:GetBucketLocation",
+    "iam:ListPolicies", "iam:ListRoles", "iam:ListRolePolicies",
+    "kms:ListKeys"
+  ],
+  "Resource": "*"
+}
+```
+
 Running the experiment needs broader permissions. See [Permissions](#permissions).
+
+### Permissions for remediation
+
+`driftfinder remediate --apply` changes AWS resources, so it needs a separate policy. Use [`docs/iam/driftfinder-remediation-policy.json`](docs/iam/driftfinder-remediation-policy.json), together with the read-only policy above when `remediate` runs its own scan. It allows only the write calls on the remediation allowlist. Keep scanning on the read-only policy.
 
 ---
 
 ## What comes next
 
-Planned next: a second study running DriftFinder in scheduled, read-only mode on AWS accounts that teams use day to day, checking each finding against CloudTrail and change records; an inventory check for resources created outside IaC; tests with changes DriftFinder should ignore; scaling tests on larger estates and support for Azure and Google Cloud.
+Planned next: a second study running DriftFinder in scheduled, read-only mode on AWS accounts that teams use day to day, checking each finding against CloudTrail and change records; scaling tests on larger estates and support for Azure and Google Cloud.
 
 ---
 

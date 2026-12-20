@@ -1,9 +1,45 @@
-import yaml
-from pydantic import BaseModel, model_validator
+from typing import Literal
 
+import yaml
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from driftfinder.core.ignore import IgnoreRule
 from driftfinder.models.enums import FailOn, IaCTool, OutputFormat, ScanMode
+from driftfinder.models.nrm import NRM_TYPES
 
 CONFIG_FILE_NAME = ".driftfinder.yml"
+
+
+class AIConfig(BaseModel):
+    provider: Literal["openai", "anthropic"] = "openai"
+    model: str | None = None
+    base_url: str | None = None
+    max_findings: int = Field(default=20, ge=0)
+    timeout_seconds: float = Field(default=60.0, gt=0)
+
+
+class InventoryConfig(BaseModel):
+    enabled: bool = False
+    fail_on_unmanaged: bool = False
+    resource_types: list[str] | None = None
+    include_default_vpcs: bool = False
+    include_default_security_groups: bool = False
+    include_aws_managed_kms_keys: bool = False
+    include_aws_managed_policies: bool = False
+    include_service_linked_roles: bool = False
+    include_inline_role_policies: bool = True
+
+    @field_validator("resource_types")
+    @classmethod
+    def known_types(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        unknown = [v for v in value if v not in NRM_TYPES]
+        if unknown:
+            raise ValueError(
+                f"Unknown inventory resource types {unknown}. Use: {', '.join(NRM_TYPES)}"
+            )
+        return value
 
 
 class DriftFinderConfig(BaseModel):
@@ -27,6 +63,10 @@ class DriftFinderConfig(BaseModel):
     max_retries: int = 3
     retry_base_delay: float = 1.0
     retry_max_delay: float = 30.0
+
+    inventory: InventoryConfig = InventoryConfig()
+    ignore: list[IgnoreRule] = []
+    ai: AIConfig = AIConfig()
 
     @model_validator(mode="after")
     def at_least_one_source(self) -> "DriftFinderConfig":
